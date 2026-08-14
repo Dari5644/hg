@@ -1,12 +1,14 @@
 /**
  * events/guildMemberAdd.js
  * ---------------------------------------------------------
- * يرسل رسالة ترحيب في القناة المحددة، ويسجل الانضمام في قناة السجلات.
+ * يرسل بطاقة ترحيب مُولَّدة كصورة (Welcome Card) في القناة المحددة
+ * مع نص احتياطي في حال فشل توليد الصورة، ويسجل الانضمام في قناة السجلات.
  * ---------------------------------------------------------
  */
 
 const { EmbedBuilder } = require('discord.js');
 const db = require('../database/db');
+const { generateWelcomeCard } = require('../handlers/welcomeCard');
 
 module.exports = {
   name: 'guildMemberAdd',
@@ -16,15 +18,20 @@ module.exports = {
     if (settings.welcomeChannelId) {
       const channel = member.guild.channels.cache.get(settings.welcomeChannelId);
       if (channel) {
-        const embed = new EmbedBuilder()
-          .setColor(0x2ecc71)
-          .setTitle('👋 عضو جديد انضم إلينا!')
-          .setDescription(`أهلاً بك ${member} في **${member.guild.name}**\nنتمنى لك إقامة طيبة معنا 🌟`)
-          .setThumbnail(member.user.displayAvatarURL())
-          .setFooter({ text: `عضو رقم ${member.guild.memberCount}` })
-          .setTimestamp();
-
-        channel.send({ content: `${member}`, embeds: [embed] }).catch(() => {});
+        try {
+          const attachment = await generateWelcomeCard(member);
+          await channel.send({ content: `${member} 🎉`, files: [attachment] });
+        } catch (err) {
+          console.error('⚠️ فشل توليد بطاقة الترحيب، سيتم إرسال رسالة نصية بديلة:', err.message);
+          const embed = new EmbedBuilder()
+            .setColor(0x2ecc71)
+            .setTitle('👋 عضو جديد انضم إلينا!')
+            .setDescription(`أهلاً بك ${member} في **${member.guild.name}**\nنتمنى لك إقامة طيبة معنا 🌟`)
+            .setThumbnail(member.user.displayAvatarURL())
+            .setFooter({ text: `عضو رقم ${member.guild.memberCount}` })
+            .setTimestamp();
+          channel.send({ content: `${member}`, embeds: [embed] }).catch(() => {});
+        }
       }
     }
 

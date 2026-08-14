@@ -16,6 +16,7 @@ const {
   PermissionFlagsBits
 } = require('discord.js');
 const db = require('../database/db');
+const { ensureStaff } = require('../handlers/permissions');
 
 const STAR_EMOJI = '⭐';
 
@@ -54,12 +55,20 @@ module.exports = {
 
     new SlashCommandBuilder()
       .setName('giveaway')
-      .setDescription('اختيار فائز عشوائي من بين المشترين')
+      .setDescription('اختيار فائز/فائزين عشوائياً من بين المشترين')
+      .addIntegerOption(opt =>
+        opt.setName('العدد').setDescription('عدد الفائزين المراد اختيارهم (افتراضي: 1)').setRequired(false))
       .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages)
   ],
 
   async execute(interaction) {
     const { commandName, guild } = interaction;
+
+    // كل أوامر المتجر (/done /giveaway) مخصصة للإدارة فقط - /leaderboard متاح للجميع
+    if (commandName !== 'leaderboard') {
+      if (!(await ensureStaff(interaction))) return;
+    }
+
     const settings = db.getGuildSettings(guild.id);
 
     if (commandName === 'done') {
@@ -143,16 +152,30 @@ module.exports = {
     if (commandName === 'giveaway') {
       const sales = db.getSalesByGuild(guild.id);
       const uniqueBuyers = [...new Set(sales.map(s => s.customerId))];
+      const winnerCount = Math.min(
+        interaction.options.getInteger('العدد') || 1,
+        uniqueBuyers.length
+      );
 
       if (uniqueBuyers.length === 0) {
         return interaction.reply({ content: 'لا يوجد مشترون مسجلون بعد لإجراء السحب.', ephemeral: true });
       }
 
-      const winnerId = uniqueBuyers[Math.floor(Math.random() * uniqueBuyers.length)];
+      // اختيار عشوائي بدون تكرار (Fisher-Yates جزئي)
+      const pool = [...uniqueBuyers];
+      const winners = [];
+      for (let i = 0; i < winnerCount; i++) {
+        const idx = Math.floor(Math.random() * pool.length);
+        winners.push(pool.splice(idx, 1)[0]);
+      }
+
       const embed = new EmbedBuilder()
         .setColor(0xe67e22)
-        .setTitle('🎉 سحب عشوائي بين المشترين')
-        .setDescription(`تهانينا لـ <@${winnerId}> 🎊\nتم اختيارك عشوائياً من بين ${uniqueBuyers.length} مشترٍ مسجل!`)
+        .setTitle(`🎉 سحب عشوائي بين المشترين (${winnerCount} فائز)`)
+        .setDescription(
+          winners.map((id, i) => `${i + 1}. <@${id}> 🎊`).join('\n') +
+          `\n\nمن أصل ${uniqueBuyers.length} مشترٍ مسجل.`
+        )
         .setTimestamp();
 
       return interaction.reply({ embeds: [embed] });

@@ -15,6 +15,7 @@ const {
   PermissionFlagsBits
 } = require('discord.js');
 const db = require('../database/db');
+const { ensureStaff } = require('../handlers/permissions');
 
 module.exports = {
   data: [
@@ -47,6 +48,11 @@ module.exports = {
 
   async execute(interaction) {
     const { commandName, guild } = interaction;
+
+    // /apply متاح لكل الأعضاء (تقديم وظيفي) - الباقي (تايم أوت، حظر، ضريبة) إداري فقط
+    if (commandName !== 'apply') {
+      if (!(await ensureStaff(interaction))) return;
+    }
 
     if (commandName === 'timeout') {
       const user = interaction.options.getUser('العضو');
@@ -130,6 +136,8 @@ module.exports = {
 
   /* معالجة أزرار القبول / الرفض / البلاك ليست */
   async handleApplicationButton(interaction) {
+    if (!(await ensureStaff(interaction))) return;
+
     const [, action, appId] = interaction.customId.split('_');
     const statusMap = { accept: 'accepted', reject: 'rejected', blacklist: 'blacklisted' };
     const status = statusMap[action];

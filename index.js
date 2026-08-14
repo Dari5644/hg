@@ -14,8 +14,11 @@ const path = require('path');
 
 const db = require('./database/db');
 const { loadCommandModules, deploySlashCommands } = require('./handlers/loadCommands');
+const { loadPrefixCommands } = require('./handlers/loadPrefixCommands');
+const { registerPrefixHandler } = require('./handlers/prefixHandler');
 const { registerAntiSpam, registerAntiRaid } = require('./handlers/antiRaid');
 const { registerAutoResponder } = require('./handlers/autoResponder');
+const { registerTicketPanelHandlers } = require('./handlers/ticketPanels');
 const logsBundle = require('./events/logs');
 const startDashboard = require('./dashboard/server');
 
@@ -43,6 +46,9 @@ const client = new Client({
 const { collection, slashBodies } = loadCommandModules();
 client.commands = collection;
 
+/* ------------------ تحميل الأوامر النصية (Prefix Commands) ------------------ */
+client.prefixCommands = loadPrefixCommands();
+
 /* ------------------ تحميل الأحداث (events/) ------------------ */
 const eventsPath = path.join(__dirname, 'events');
 for (const file of fs.readdirSync(eventsPath).filter(f => f.endsWith('.js'))) {
@@ -64,6 +70,12 @@ registerAntiRaid(client);
 
 // الردود التلقائية
 registerAutoResponder(client);
+
+// الأوامر النصية (Prefix Commands) - متاحة لكل الأعضاء
+registerPrefixHandler(client);
+
+// معالجة لوحات التذاكر الديناميكية (المُنشأة من لوحة التحكم)
+registerTicketPanelHandlers(client);
 
 /* ------------------ تسجيل الدخول وبدء التشغيل ------------------ */
 (async () => {

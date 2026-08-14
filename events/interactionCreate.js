@@ -22,12 +22,9 @@ module.exports = {
       }
 
       /* ================= القوائم المنسدلة ================= */
-      if (interaction.isStringSelectMenu()) {
-        if (interaction.customId === 'ticket_open_select') {
-          const [ticketType] = interaction.values;
-          return ticketCommand.openTicket(interaction, ticketType);
-        }
-      }
+      // ملاحظة: اختيار قسم من لوحة تذاكر ديناميكية (panel_select_<panelId>)
+      // يُعالَج مباشرة داخل handlers/ticketPanels.js عبر مستمع منفصل،
+      // حتى تبقى منطقياً مرتبطة بملف إدارة اللوحات الديناميكية.
 
       /* ================= الأزرار ================= */
       if (interaction.isButton()) {
@@ -39,7 +36,7 @@ module.exports = {
         }
 
         // أزرار التحكم داخل التذكرة
-        if (['ticket_claim', 'ticket_unclaim', 'ticket_transcript', 'ticket_close'].includes(id)) {
+        if (['ticket_claim', 'ticket_unclaim', 'ticket_remind', 'ticket_escalate', 'ticket_transcript', 'ticket_close'].includes(id)) {
           return ticketCommand.handleControlButton(interaction);
         }
 

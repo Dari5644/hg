@@ -43,7 +43,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const res = await fetch('/api/ai/generate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ prompt, apply: false })
+          body: JSON.stringify({ prompt, apply: false, guildId: window.GUILD_ID })
         });
         const data = await res.json();
 
@@ -75,7 +75,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const res = await fetch('/api/ai/generate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ prompt: lastGeneratedCode, apply: true })
+          body: JSON.stringify({ prompt: lastGeneratedCode, apply: true, guildId: window.GUILD_ID })
         });
         const data = await res.json();
 
@@ -87,6 +87,42 @@ document.addEventListener('DOMContentLoaded', () => {
         status.textContent = `✅ تم حفظ الأمر (${data.fileName}) ونشر ${data.deployed.count} أمر بنجاح.`;
       } catch (err) {
         status.textContent = `❌ فشل الاتصال بالخادم: ${err.message}`;
+      }
+    });
+  }
+
+  /* ----- حاقن الأكواد اليدوي ----- */
+  const injectBtn = document.getElementById('injectBtn');
+  if (injectBtn) {
+    injectBtn.addEventListener('click', async () => {
+      const code = document.getElementById('injectCode').value.trim();
+      const label = document.getElementById('injectLabel').value.trim();
+      const injectStatus = document.getElementById('injectStatus');
+
+      if (!code) return;
+      if (!confirm('هذا الإجراء سينشئ ملف أمر جديد على الخادم فوراً. هل أنت متأكد من مصدر هذا الكود؟')) return;
+
+      injectBtn.disabled = true;
+      injectStatus.textContent = '⏳ جاري الحفظ والتطبيق...';
+
+      try {
+        const res = await fetch('/api/inject/manual', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ guildId: window.GUILD_ID, code, label })
+        });
+        const data = await res.json();
+
+        if (!data.ok) {
+          injectStatus.textContent = `❌ فشل: ${data.error}`;
+          return;
+        }
+
+        injectStatus.textContent = `✅ تم حفظ الملف (${data.fileName}) ونشر ${data.deployed.count} أمر. سيظهر في سجل التدقيق بعد تحديث الصفحة.`;
+      } catch (err) {
+        injectStatus.textContent = `❌ فشل الاتصال بالخادم: ${err.message}`;
+      } finally {
+        injectBtn.disabled = false;
       }
     });
   }

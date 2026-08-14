@@ -15,18 +15,30 @@ mw3-store-bot/
 │   └── data/db.json           # يُنشأ تلقائياً عند أول تشغيل
 ├── events/
 │   ├── ready.js                # حالة البوت + الأذكار كل 3 دقائق
-│   ├── interactionCreate.js    # موجّه الأوامر/الأزرار/القوائم
-│   ├── guildMemberAdd.js       # الترحيب + سجل الانضمام
+│   ├── interactionCreate.js    # موجّه الأوامر/الأزرار
+│   ├── guildMemberAdd.js       # بطاقة الترحيب + سجل الانضمام
+│   ├── guildMemberRemove.js    # بطاقة الوداع
 │   └── logs.js                 # تعديل/حذف الرسائل + الصوت
 ├── handlers/
 │   ├── loadCommands.js         # تحميل ونشر أوامر السلاش + إعادة التحميل الحي
+│   ├── loadPrefixCommands.js   # تحميل الأوامر النصية من commands-prefix/
+│   ├── prefixHandler.js        # موجّه تنفيذ الأوامر النصية (بادئة قابلة للتخصيص)
+│   ├── permissions.js          # التحقق البرمجي من صلاحية الإدارة لكل أمر
+│   ├── ticketPanels.js         # بناء ونشر ومعالجة لوحات التذاكر الديناميكية
+│   ├── welcomeCard.js          # توليد بطاقات ترحيب/وداع كصور (canvas)
 │   ├── antiRaid.js              # الحماية من السبام والريد
 │   └── autoResponder.js        # الردود التلقائية
 ├── commands/
-│   ├── store.js                # /done /leaderboard /giveaway
-│   ├── ticket.js                # /ticket-setup /ticket-add /ticket-ban
-│   ├── admin.js                 # /timeout /ban /apply /tax
-│   └── levels.js                # /history
+│   ├── store.js                # /done /leaderboard /giveaway (إداري إلا /leaderboard)
+│   ├── ticket.js                 # /ticket-add /ticket-ban + منطق أزرار التحكم (ديناميكي)
+│   ├── admin.js                  # /timeout /ban /apply /tax
+│   └── levels.js                 # /history (إداري)
+├── commands-prefix/            # أوامر نصية متاحة لكل الأعضاء (بادئة قابلة للتخصيص)
+│   ├── help.js                   # !help
+│   ├── purchases.js              # !purchases (سجل مشترياتك الخاصة)
+│   ├── levels.js                 # !levels (رصيد ومستوى النقاط)
+│   ├── daily.js                  # !daily (مكافأة يومية)
+│   └── balance.js                # !balance / !balance top
 ├── dashboard/
 │   ├── server.js                # تطبيق Express الكامل
 │   └── aiAssistant.js           # تكامل Google Gemini لتوليد أوامر جديدة
@@ -49,6 +61,27 @@ npm start
 
 بيانات دخول اللوحة الافتراضية تُقرأ من `DASHBOARD_USERNAME` و `DASHBOARD_PASSWORD` في `.env`.
 
+## 🧭 معمارية الأوامر
+
+- **أوامر السلاش (`/`)**: مخصصة للإدارة فقط. كل أمر إداري يتحقق برمجياً (وليس فقط عبر
+  `setDefaultMemberPermissions`) من رتبة الفريق المضبوطة في اللوحة عبر `handlers/permissions.js`،
+  لأن مالك السيرفر يستطيع تعديل الصلاحية الافتراضية يدوياً من Discord.
+- **الأوامر النصية (Prefix)**: متاحة لكل الأعضاء، بادئة قابلة للتخصيص من اللوحة (`!help`,
+  `!levels`, `!purchases`, `!daily`, `!balance`).
+
+## 🎫 نظام التذاكر الديناميكي
+
+لا توجد أقسام تذاكر مكتوبة في الكود. من تبويب "بناء التذاكر" في اللوحة:
+1. أنشئ لوحة (عنوان، وصف، صورة، قناة النشر).
+2. أضف أقساماً (اسم، إيموجي، وصف، تصنيف فتح التذكرة، رتبة الفريق المسؤولة).
+3. اضغط "نشر / تحديث اللوحة" لإرسال القائمة المنسدلة الثابتة إلى القناة.
+
+## 💉 حاقن الأكواد (يدوي + بالذكاء الاصطناعي)
+
+كلا الميزتين (اللصق اليدوي للكود، ومساعد Gemini) تحفظان الكود كملف أمر حقيقي في `commands/`
+ثم تعيدان تحميل ونشر الأوامر فوراً — بدلاً من تنفيذه مباشرة عبر `eval()` في العملية الحية،
+لتفادي تحويل اللوحة إلى ثغرة تنفيذ كود عن بعد. كل عملية حقن تُسجَّل في سجل تدقيق مرئي من اللوحة.
+
 ## 🐳 التشغيل عبر Docker
 
 ```bash
@@ -62,6 +95,10 @@ docker run -p 3000:3000 --env-file .env mw3-store-bot
 2. أضف كل المتغيرات الموجودة في `.env.example` داخل تبويب **Secrets**.
 3. زر التشغيل (Run) سينفّذ `npm start` تلقائياً حسب `package.json`.
 4. استخدم رابط الويب الذي يوفره Replit للوصول للوحة التحكم.
+5. حزمة `canvas` (المستخدمة لبطاقات الترحيب/الوداع) تحتاج مكتبات نظام أصلية قد لا تكون
+   متوفرة افتراضياً على كل بيئات Replit. إن فشل تثبيتها، بطاقات الترحيب ستتحول تلقائياً
+   لرسائل Embed نصية بدلاً من صور (الكود يتعامل مع هذا بأمان في `handlers/welcomeCard.js`)
+   دون تعطيل بقية البوت.
 
 ## 🧩 نقاط توسعة مهمة (Roadmap)
 

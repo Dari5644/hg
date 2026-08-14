@@ -7,6 +7,7 @@
 
 const { SlashCommandBuilder, EmbedBuilder, PermissionFlagsBits } = require('discord.js');
 const db = require('../database/db');
+const { ensureStaff } = require('../handlers/permissions');
 
 module.exports = {
   data: [
@@ -18,6 +19,8 @@ module.exports = {
   ],
 
   async execute(interaction) {
+    if (!(await ensureStaff(interaction))) return;
+
     const customer = interaction.options.getUser('العميل');
     const history = db.getCustomerHistory(interaction.guild.id, customer.id);
 

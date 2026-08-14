@@ -17,6 +17,7 @@ const fs = require('fs');
 
 const aiAssistant = require('./aiAssistant');
 const { reloadAndRedeploy } = require('../handlers/loadCommands');
+const { postPanel: postTicketPanel } = require('../handlers/ticketPanels');
 
 const UPLOADS_DIR = path.join(__dirname, '..', 'public', 'uploads');
 if (!fs.existsSync(UPLOADS_DIR)) fs.mkdirSync(UPLOADS_DIR, { recursive: true });
@@ -108,10 +109,17 @@ module.exports = function createDashboard(client, db) {
     const autoResponders = db.getAutoResponders(guild.id);
     const sales = db.getSalesByGuild(guild.id).slice(-20).reverse();
     const leaderboard = db.getStaffLeaderboard(guild.id).slice(0, 5);
+    const bundleLeaderboard = db.getBundleLeaderboard(guild.id).slice(0, 5);
     const members = guild.members.cache
       .filter(m => !m.user.bot)
       .map(m => ({ id: m.id, tag: m.user.tag, avatar: m.user.displayAvatarURL() }))
       .slice(0, 50);
+
+    const bundles = db.getBundles(guild.id);
+    const colors = db.getColors(guild.id);
+    const ticketPanels = db.getTicketPanels(guild.id);
+    const injectedLog = db.getInjectedCommandsLog(guild.id).slice(0, 15);
+    const economyTop = db.getEconomyLeaderboard(guild.id).slice(0, 5);
 
     res.render('guild', {
       guild: { id: guild.id, name: guild.name, iconURL: guild.iconURL() },
@@ -122,7 +130,13 @@ module.exports = function createDashboard(client, db) {
       autoResponders,
       sales,
       leaderboard,
+      bundleLeaderboard,
       members,
+      bundles,
+      colors,
+      ticketPanels,
+      injectedLog,
+      economyTop,
       geminiEnabled: !!process.env.GEMINI_API_KEY
     });
   });
@@ -134,14 +148,15 @@ module.exports = function createDashboard(client, db) {
 
     const {
       prefix, logChannelId, feedbackChannelId, ticketCategoryId, ticketLogChannelId,
-      customerRoleId, welcomeChannelId, joinLogChannelId, staffRoleId, taxRate,
-      azkarEnabled, azkarChannelId, botName, botStatus
+      customerRoleId, welcomeChannelId, joinLogChannelId, staffRoleId, higherStaffRoleId, taxRate,
+      azkarEnabled, azkarChannelId, botName, botStatus, dailyRewardAmount
     } = req.body;
 
     db.updateGuildSettings(guild.id, {
       prefix, logChannelId, feedbackChannelId, ticketCategoryId, ticketLogChannelId,
-      customerRoleId, welcomeChannelId, joinLogChannelId, staffRoleId,
+      customerRoleId, welcomeChannelId, joinLogChannelId, staffRoleId, higherStaffRoleId,
       taxRate: Number(taxRate) || 0,
+      dailyRewardAmount: Number(dailyRewardAmount) || 50,
       azkarEnabled: azkarEnabled === 'on',
       azkarChannelId
     });
@@ -209,7 +224,7 @@ module.exports = function createDashboard(client, db) {
   /* ===================== مساعد الأكواد بالذكاء الاصطناعي ===================== */
   app.post('/api/ai/generate', requireAuth, async (req, res) => {
     try {
-      const { prompt, apply } = req.body;
+      const { prompt, apply, guildId } = req.body;
       if (!prompt || !prompt.trim()) {
         return res.status(400).json({ ok: false, error: 'الرجاء إدخال طلب نصي.' });
       }
@@ -224,12 +239,97 @@ module.exports = function createDashboard(client, db) {
       if (apply) {
         const fileName = aiAssistant.saveGeneratedCommand(code, prompt.slice(0, 20));
         const result = await reloadAndRedeploy(client);
+        db.logInjectedCommand({ guildId, actorId: 'dashboard', source: 'ai', fileName, promptOrCode: prompt });
         return res.json({ ok: true, code, applied: true, fileName, deployed: result });
       }
 
       return res.json({ ok: true, code, applied: false });
     } catch (err) {
       console.error('❌ خطأ مساعد الذكاء الاصطناعي:', err);
+      return res.status(500).json({ ok: false, error: err.message });
+    }
+  });
+
+  /* ===================== الحزم والألوان (Bundles & Colors) ===================== */
+  app.post('/guild/:id/bundle', requireAuth, (req, res) => {
+    const { name, price } = req.body;
+    if (name) db.addBundle(req.params.id, name, price);
+    res.redirect(`/guild/${req.params.id}`);
+  });
+  app.post('/guild/:id/bundle/:bid/delete', requireAuth, (req, res) => {
+    db.removeBundle(req.params.id, req.params.bid);
+    res.redirect(`/guild/${req.params.id}`);
+  });
+  app.post('/guild/:id/color', requireAuth, (req, res) => {
+    const { name, hex } = req.body;
+    if (name) db.addColor(req.params.id, name, hex);
+    res.redirect(`/guild/${req.params.id}`);
+  });
+  app.post('/guild/:id/color/:cid/delete', requireAuth, (req, res) => {
+    db.removeColor(req.params.id, req.params.cid);
+    res.redirect(`/guild/${req.params.id}`);
+  });
+
+  /* ===================== لوحات التذاكر الديناميكية ===================== */
+  app.post('/guild/:id/ticket-panel', requireAuth, (req, res) => {
+    const { panelTitle, panelDescription, panelChannelId, panelImageUrl } = req.body;
+    db.createTicketPanel({ guildId: req.params.id, panelTitle, panelDescription, panelChannelId, panelImageUrl });
+    res.redirect(`/guild/${req.params.id}#tickets`);
+  });
+
+  app.post('/guild/:id/ticket-panel/:pid/delete', requireAuth, (req, res) => {
+    db.removeTicketPanel(req.params.id, req.params.pid);
+    res.redirect(`/guild/${req.params.id}#tickets`);
+  });
+
+  app.post('/guild/:id/ticket-panel/:pid/section', requireAuth, (req, res) => {
+    const { label, emoji, description, categoryId, staffRoleId } = req.body;
+    if (label) db.addPanelSection(req.params.pid, { label, emoji, description, categoryId, staffRoleId });
+    res.redirect(`/guild/${req.params.id}#tickets`);
+  });
+
+  app.post('/guild/:id/ticket-panel/:pid/section/:sid/delete', requireAuth, (req, res) => {
+    db.removePanelSection(req.params.pid, req.params.sid);
+    res.redirect(`/guild/${req.params.id}#tickets`);
+  });
+
+  app.post('/guild/:id/ticket-panel/:pid/post', requireAuth, async (req, res) => {
+    const panel = db.getTicketPanel(req.params.pid);
+    if (!panel) return res.redirect(`/guild/${req.params.id}#tickets`);
+
+    try {
+      await postTicketPanel(client, panel);
+      res.redirect(`/guild/${req.params.id}?panelPosted=1#tickets`);
+    } catch (err) {
+      console.error('❌ فشل نشر لوحة التذاكر:', err.message);
+      res.redirect(`/guild/${req.params.id}?panelError=${encodeURIComponent(err.message)}#tickets`);
+    }
+  });
+
+  /* ===================== حاقن الأكواد اليدوي (Manual Code Injector) ===================== */
+  // ⚠️ يحفظ الكود الملصق يدوياً كملف أمر جديد ثم يعيد تحميل الأوامر فوراً دون إعادة تشغيل
+  // البوت بالكامل - بدلاً من تنفيذه مباشرة عبر eval() لتفادي تحويل اللوحة إلى ثغرة تنفيذ
+  // كود عن بعد. يُسجَّل كل حقن في سجل تدقيق (injectedCommandsLog) لمعرفة من أضاف ماذا ومتى.
+  app.post('/api/inject/manual', requireAuth, async (req, res) => {
+    try {
+      const { guildId, code, label } = req.body;
+      if (!code || !code.trim()) {
+        return res.status(400).json({ ok: false, error: 'الرجاء لصق كود الأمر.' });
+      }
+
+      const syntaxCheck = aiAssistant.validateSyntax(code);
+      if (!syntaxCheck.valid) {
+        return res.status(422).json({ ok: false, error: `خطأ برمجي في الكود: ${syntaxCheck.error}` });
+      }
+
+      const fileName = aiAssistant.saveGeneratedCommand(code, label || 'manual_command');
+      const result = await reloadAndRedeploy(client);
+
+      db.logInjectedCommand({ guildId, actorId: 'dashboard', source: 'manual', fileName, promptOrCode: code });
+
+      return res.json({ ok: true, fileName, deployed: result });
+    } catch (err) {
+      console.error('❌ خطأ حاقن الأكواد اليدوي:', err);
       return res.status(500).json({ ok: false, error: err.message });
     }
   });
