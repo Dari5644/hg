@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>لوحة التحكم | MW3 Store</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <h1 class="brand">MW3 <span>Store</span></h1>
+    <div class="bot-info">
+      <% if (botAvatar) { %><img src="<%= botAvatar %>" class="avatar-sm" /><% } %>
+      <span><%= botTag %></span>
+      <form method="POST" action="/logout" style="display:inline">
+        <button class="btn btn-ghost">خروج</button>
+      </form>
+    </div>
+  </header>
+
+  <main class="container">
+    <h2 class="section-title">السيرفرات المتصلة</h2>
+    <div class="grid">
+      <% guilds.forEach(g => { %>
+        <a class="card guild-card" href="/guild/<%= g.id %>">
+          <% if (g.iconURL) { %>
+            <img src="<%= g.iconURL %>" class="guild-icon" />
+          <% } else { %>
+            <div class="guild-icon placeholder">🛒</div>
+          <% } %>
+          <div class="guild-name"><%= g.name %></div>
+          <div class="guild-meta"><%= g.memberCount %> عضو</div>
+        </a>
+      <% }) %>
+    </div>
+
+    <% if (guilds.length === 0) { %>
+      <p class="empty-state">البوت غير منضم لأي سيرفر حالياً.</p>
+    <% } %>
+  </main>
+</body>
+</html>

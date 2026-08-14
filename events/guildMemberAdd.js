@@ -1,0 +1,44 @@
+/**
+ * events/guildMemberAdd.js
+ * ---------------------------------------------------------
+ * يرسل رسالة ترحيب في القناة المحددة، ويسجل الانضمام في قناة السجلات.
+ * ---------------------------------------------------------
+ */
+
+const { EmbedBuilder } = require('discord.js');
+const db = require('../database/db');
+
+module.exports = {
+  name: 'guildMemberAdd',
+  async execute(member) {
+    const settings = db.getGuildSettings(member.guild.id);
+
+    if (settings.welcomeChannelId) {
+      const channel = member.guild.channels.cache.get(settings.welcomeChannelId);
+      if (channel) {
+        const embed = new EmbedBuilder()
+          .setColor(0x2ecc71)
+          .setTitle('👋 عضو جديد انضم إلينا!')
+          .setDescription(`أهلاً بك ${member} في **${member.guild.name}**\nنتمنى لك إقامة طيبة معنا 🌟`)
+          .setThumbnail(member.user.displayAvatarURL())
+          .setFooter({ text: `عضو رقم ${member.guild.memberCount}` })
+          .setTimestamp();
+
+        channel.send({ content: `${member}`, embeds: [embed] }).catch(() => {});
+      }
+    }
+
+    if (settings.joinLogChannelId) {
+      const logChannel = member.guild.channels.cache.get(settings.joinLogChannelId);
+      if (logChannel) {
+        const accountAgeDays = Math.floor((Date.now() - member.user.createdTimestamp) / 86_400_000);
+        logChannel.send({
+          embeds: [new EmbedBuilder()
+            .setColor(0x3498db)
+            .setDescription(`➡️ انضمام: ${member} I عمر الحساب: ${accountAgeDays} يوم I المعرف: ${member.id}`)
+            .setTimestamp()]
+        }).catch(() => {});
+      }
+    }
+  }
+};

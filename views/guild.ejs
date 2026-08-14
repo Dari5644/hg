@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title><%= guild.name %> | لوحة تحكم MW3 Store</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <a href="/" class="brand">MW3 <span>Store</span></a>
+    <div class="bot-info">
+      <% if (guild.iconURL) { %><img src="<%= guild.iconURL %>" class="avatar-sm" /><% } %>
+      <span><%= guild.name %></span>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab-btn active" data-tab="general">⚙️ عام</button>
+    <button class="tab-btn" data-tab="branding">🎨 هوية البوت</button>
+    <button class="tab-btn" data-tab="responders">💬 ردود تلقائية</button>
+    <button class="tab-btn" data-tab="moderation">🛡️ الإشراف</button>
+    <button class="tab-btn" data-tab="stats">📊 الإحصائيات</button>
+    <button class="tab-btn" data-tab="ai">🤖 مساعد الذكاء الاصطناعي</button>
+  </nav>
+
+  <main class="container">
+
+    <!-- ===================== عام ===================== -->
+    <section class="tab-content active" id="general">
+      <form method="POST" action="/guild/<%= guild.id %>/settings" class="form card">
+        <h3>الإعدادات العامة</h3>
+
+        <div class="grid-2">
+          <div>
+            <label>بادئة الأوامر (Prefix)</label>
+            <input type="text" name="prefix" value="<%= settings.prefix %>" />
+          </div>
+          <div>
+            <label>نسبة الضريبة %</label>
+            <input type="number" step="0.01" name="taxRate" value="<%= settings.taxRate %>" />
+          </div>
+        </div>
+
+        <h4>القنوات</h4>
+        <div class="grid-2">
+          <div>
+            <label>قناة سجلات المبيعات والإدارة</label>
+            <select name="logChannelId">
+              <option value="">— بدون —</option>
+              <% channels.forEach(c => { %>
+                <option value="<%= c.id %>" <%= settings.logChannelId===c.id?'selected':'' %>>#<%= c.name %></option>
+              <% }) %>
+            </select>
+          </div>
+          <div>
+            <label>قناة تقييمات العملاء (Feedback)</label>
+            <select name="feedbackChannelId">
+              <option value="">— بدون —</option>
+              <% channels.forEach(c => { %>
+                <option value="<%= c.id %>" <%= settings.feedbackChannelId===c.id?'selected':'' %>>#<%= c.name %></option>
+              <% }) %>
+            </select>
+          </div>
+          <div>
+            <label>قناة سجل التذاكر المغلقة</label>
+            <select name="ticketLogChannelId">
+              <option value="">— بدون —</option>
+              <% channels.forEach(c => { %>
+                <option value="<%= c.id %>" <%= settings.ticketLogChannelId===c.id?'selected':'' %>>#<%= c.name %></option>
+              <% }) %>
+            </select>
+          </div>
+          <div>
+            <label>تصنيف (Category) فتح التذاكر</label>
+            <select name="ticketCategoryId">
+              <option value="">— بدون —</option>
+              <% categories.forEach(c => { %>
+                <option value="<%= c.id %>" <%= settings.ticketCategoryId===c.id?'selected':'' %>><%= c.name %></option>
+              <% }) %>
+            </select>
+          </div>
+          <div>
+            <label>قناة الترحيب بالأعضاء الجدد</label>
+            <select name="welcomeChannelId">
+              <option value="">— بدون —</option>
+              <% channels.forEach(c => { %>
+                <option value="<%= c.id %>" <%= settings.welcomeChannelId===c.id?'selected':'' %>>#<%= c.name %></option>
+              <% }) %>
+            </select>
+          </div>
+          <div>
+            <label>قناة سجل الانضمام</label>
+            <select name="joinLogChannelId">
+              <option value="">— بدون —</option>
+              <% channels.forEach(c => { %>
+                <option value="<%= c.id %>" <%= settings.joinLogChannelId===c.id?'selected':'' %>>#<%= c.name %></option>
+              <% }) %>
+            </select>
+          </div>
+          <div>
+            <label>قناة تذكير الأذكار</label>
+            <select name="azkarChannelId">
+              <option value="">— بدون —</option>
+              <% channels.forEach(c => { %>
+                <option value="<%= c.id %>" <%= settings.azkarChannelId===c.id?'selected':'' %>>#<%= c.name %></option>
+              <% }) %>
+            </select>
+          </div>
+        </div>
+
+        <label class="checkbox-row">
+          <input type="checkbox" name="azkarEnabled" <%= settings.azkarEnabled?'checked':'' %> />
+          تفعيل تذكير الأذكار كل 3 دقائق
+        </label>
+
+        <h4>الأدوار</h4>
+        <div class="grid-2">
+          <div>
+            <label>رتبة العميل (تُمنح تلقائياً بعد /done)</label>
+            <select name="customerRoleId">
+              <option value="">— بدون —</option>
+              <% roles.forEach(r => { %>
+                <option value="<%= r.id %>" <%= settings.customerRoleId===r.id?'selected':'' %>>@<%= r.name %></option>
+              <% }) %>
+            </select>
+          </div>
+          <div>
+            <label>رتبة فريق العمل (تصل إليها منشنات التذاكر)</label>
+            <select name="staffRoleId">
+              <option value="">— بدون —</option>
+              <% roles.forEach(r => { %>
+                <option value="<%= r.id %>" <%= settings.staffRoleId===r.id?'selected':'' %>>@<%= r.name %></option>
+              <% }) %>
+            </select>
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary">💾 حفظ الإعدادات</button>
+      </form>
+    </section>
+
+    <!-- ===================== هوية البوت ===================== -->
+    <section class="tab-content" id="branding">
+      <form method="POST" action="/guild/<%= guild.id %>/settings" class="form card">
+        <h3>اسم وحالة البوت</h3>
+        <label>اسم البوت الجديد (يطبَّق على مستوى الحساب بالكامل)</label>
+        <input type="text" name="botName" placeholder="مثال: MW3 Store Bot" />
+
+        <label>الحالة</label>
+        <select name="botStatus">
+          <option value="online">متصل 🟢</option>
+          <option value="idle">خامل 🌙</option>
+          <option value="dnd">مشغول ⛔</option>
+          <option value="invisible">غير ظاهر ⚫</option>
+        </select>
+
+        <button type="submit" class="btn btn-primary">تحديث</button>
+      </form>
+
+      <form method="POST" action="/guild/<%= guild.id %>/upload-avatar" enctype="multipart/form-data" class="form card">
+        <h3>تغيير صورة البوت</h3>
+        <input type="file" name="avatar" accept="image/*" required />
+        <button type="submit" class="btn btn-primary">رفع وتطبيق</button>
+      </form>
+    </section>
+
+    <!-- ===================== ردود تلقائية ===================== -->
+    <section class="tab-content" id="responders">
+      <form method="POST" action="/guild/<%= guild.id %>/autoresponder" class="form card">
+        <h3>إضافة رد تلقائي</h3>
+        <label>الكلمة المفتاحية (Trigger)</label>
+        <input type="text" name="trigger" required />
+        <label>الرد</label>
+        <textarea name="reply" rows="3" required></textarea>
+        <button type="submit" class="btn btn-primary">إضافة</button>
+      </form>
+
+      <div class="card">
+        <h3>الردود الحالية</h3>
+        <table class="table">
+          <thead><tr><th>الكلمة</th><th>الرد</th><th></th></tr></thead>
+          <tbody>
+            <% autoResponders.forEach(a => { %>
+              <tr>
+                <td><%= a.trigger %></td>
+                <td><%= a.reply %></td>
+                <td>
+                  <form method="POST" action="/guild/<%= guild.id %>/autoresponder/<%= a.id %>/delete">
+                    <button class="btn btn-danger-sm">حذف</button>
+                  </form>
+                </td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ===================== الإشراف ===================== -->
+    <section class="tab-content" id="moderation">
+      <form method="POST" action="/guild/<%= guild.id %>/moderate" class="form card">
+        <h3>إجراء إشراف سريع</h3>
+        <label>معرف العضو (User ID)</label>
+        <input type="text" name="userId" required placeholder="مثال: 123456789012345678" />
+
+        <label>الإجراء</label>
+        <select name="action">
+          <option value="timeout">إسكات مؤقت</option>
+          <option value="ban">حظر</option>
+          <option value="unban">رفع الحظر</option>
+        </select>
+
+        <label>المدة بالدقائق (للإسكات فقط)</label>
+        <input type="number" name="minutes" value="10" />
+
+        <label>السبب</label>
+        <input type="text" name="reason" />
+
+        <button type="submit" class="btn btn-danger">تنفيذ</button>
+      </form>
+
+      <div class="card">
+        <h3>أعضاء نشطون (أحدث 50)</h3>
+        <div class="member-list">
+          <% members.forEach(m => { %>
+            <div class="member-chip">
+              <img src="<%= m.avatar %>" class="avatar-sm" />
+              <span><%= m.tag %></span>
+            </div>
+          <% }) %>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== الإحصائيات ===================== -->
+    <section class="tab-content" id="stats">
+      <div class="card">
+        <h3>🏆 أفضل الموظفين مبيعاً</h3>
+        <ol>
+          <% leaderboard.forEach(l => { %>
+            <li><%= l.staffId %> — <%= l.total %> عملية</li>
+          <% }) %>
+        </ol>
+      </div>
+
+      <div class="card">
+        <h3>آخر عمليات البيع</h3>
+        <table class="table">
+          <thead><tr><th>الموظف</th><th>العميل</th><th>الحزمة</th><th>السعر</th><th>التاريخ</th></tr></thead>
+          <tbody>
+            <% sales.forEach(s => { %>
+              <tr>
+                <td><%= s.staffId %></td>
+                <td><%= s.customerId %></td>
+                <td><%= s.bundle %> (<%= s.color %>)</td>
+                <td><%= s.price %></td>
+                <td><%= new Date(s.createdAt).toLocaleString('ar-EG') %></td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ===================== مساعد الذكاء الاصطناعي ===================== -->
+    <section class="tab-content" id="ai">
+      <div class="card">
+        <h3>🤖 مساعد الأكواد (Gemini AI)</h3>
+        <% if (!geminiEnabled) { %>
+          <div class="alert alert-error">لم يتم ضبط GEMINI_API_KEY بعد. أضفه في متغيرات البيئة لتفعيل هذه الميزة.</div>
+        <% } %>
+        <p class="hint">اكتب طلبك بالعربية، مثال: «أضف أمر جديد يحسب أرباح السيرفر»</p>
+        <textarea id="aiPrompt" rows="3" placeholder="اكتب طلبك هنا..."></textarea>
+        <div class="btn-row">
+          <button id="aiGenerateBtn" class="btn btn-primary" <%= geminiEnabled?'':'disabled' %>>توليد الكود</button>
+          <button id="aiApplyBtn" class="btn btn-success" disabled>✅ تطبيق ونشر الأمر</button>
+        </div>
+        <pre id="aiOutput" class="code-output" dir="ltr"></pre>
+        <div id="aiStatus" class="hint"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>window.GUILD_ID = "<%= guild.id %>";</script>
+  <script src="/js/dashboard.js"></script>
+</body>
+</html>

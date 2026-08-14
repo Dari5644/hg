@@ -1,0 +1,93 @@
+/**
+ * public/js/dashboard.js
+ * ---------------------------------------------------------
+ * منطق الواجهة: التبديل بين التبويبات، واستدعاء مساعد الذكاء
+ * الاصطناعي عبر /api/ai/generate.
+ * ---------------------------------------------------------
+ */
+
+document.addEventListener('DOMContentLoaded', () => {
+  /* ----- التبويبات ----- */
+  const tabButtons = document.querySelectorAll('.tab-btn');
+  const tabContents = document.querySelectorAll('.tab-content');
+
+  tabButtons.forEach(btn => {
+    btn.addEventListener('click', () => {
+      tabButtons.forEach(b => b.classList.remove('active'));
+      tabContents.forEach(c => c.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById(btn.dataset.tab).classList.add('active');
+    });
+  });
+
+  /* ----- مساعد الذكاء الاصطناعي ----- */
+  const generateBtn = document.getElementById('aiGenerateBtn');
+  const applyBtn = document.getElementById('aiApplyBtn');
+  const promptBox = document.getElementById('aiPrompt');
+  const output = document.getElementById('aiOutput');
+  const status = document.getElementById('aiStatus');
+
+  let lastGeneratedCode = null;
+
+  if (generateBtn) {
+    generateBtn.addEventListener('click', async () => {
+      const prompt = promptBox.value.trim();
+      if (!prompt) return;
+
+      generateBtn.disabled = true;
+      applyBtn.disabled = true;
+      status.textContent = '⏳ جاري توليد الكود...';
+      output.textContent = '';
+
+      try {
+        const res = await fetch('/api/ai/generate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt, apply: false })
+        });
+        const data = await res.json();
+
+        if (!data.ok) {
+          status.textContent = `❌ خطأ: ${data.error}`;
+          if (data.code) output.textContent = data.code;
+          return;
+        }
+
+        lastGeneratedCode = prompt;
+        output.textContent = data.code;
+        status.textContent = '✅ تم توليد الكود بنجاح. راجعه ثم اضغط "تطبيق ونشر الأمر".';
+        applyBtn.disabled = false;
+      } catch (err) {
+        status.textContent = `❌ فشل الاتصال بالخادم: ${err.message}`;
+      } finally {
+        generateBtn.disabled = false;
+      }
+    });
+  }
+
+  if (applyBtn) {
+    applyBtn.addEventListener('click', async () => {
+      if (!lastGeneratedCode) return;
+      applyBtn.disabled = true;
+      status.textContent = '⏳ جاري الحفظ ونشر الأمر الجديد...';
+
+      try {
+        const res = await fetch('/api/ai/generate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt: lastGeneratedCode, apply: true })
+        });
+        const data = await res.json();
+
+        if (!data.ok) {
+          status.textContent = `❌ فشل التطبيق: ${data.error}`;
+          return;
+        }
+
+        status.textContent = `✅ تم حفظ الأمر (${data.fileName}) ونشر ${data.deployed.count} أمر بنجاح.`;
+      } catch (err) {
+        status.textContent = `❌ فشل الاتصال بالخادم: ${err.message}`;
+      }
+    });
+  }
+});

@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>تسجيل الدخول | MW3 Store</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body class="login-body">
+  <div class="login-card">
+    <h1 class="brand">MW3 <span>Store</span></h1>
+    <p class="subtitle">لوحة تحكم البوت — تسجيل الدخول</p>
+
+    <% if (error) { %>
+      <div class="alert alert-error"><%= error %></div>
+    <% } %>
+
+    <form method="POST" action="/login" class="form">
+      <label>اسم المستخدم</label>
+      <input type="text" name="username" required autofocus />
+
+      <label>كلمة المرور</label>
+      <input type="password" name="password" required />
+
+      <button type="submit" class="btn btn-primary">دخول</button>
+    </form>
+  </div>
+</body>
+</html>
