@@ -5,6 +5,11 @@
  * في الكود؛ كل الأقسام (Sections) تُنشأ وتُدار من لوحة التحكم
  * وتُخزَّن في قاعدة البيانات (انظر database/db.js -> ticketPanels).
  *
+ * كل نص/عنوان/لون تُرسله هذه الوحدة (رسالة فتح التذكرة، إشعارات
+ * الاستلام/التذكير/التصعيد/الإغلاق، وأسماء الأزرار) قابل للتعديل
+ * بالكامل من تبويب "قوالب الرسائل" في لوحة التحكم - انظر
+ * database/templates.js و handlers/renderTemplate.js.
+ *
  * هذا الملف يحتوي:
  * - أوامر سلاش إدارية: /ticket-add /ticket-ban
  * - دالة createTicketChannel(): تُستدعى من handlers/ticketPanels.js
@@ -16,7 +21,6 @@
 
 const {
   SlashCommandBuilder,
-  EmbedBuilder,
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
@@ -25,29 +29,32 @@ const {
 } = require('discord.js');
 const db = require('../database/db');
 const { ensureStaff } = require('../handlers/permissions');
+const { renderTemplateEmbed, renderTemplateText, getButtonLabel } = require('../handlers/renderTemplate');
 
-function buildTicketControlRow(ticket) {
+function buildTicketControlRow(guildId, ticket) {
+  const label = (id, fallback) => getButtonLabel(guildId, 'ticketCreated', id, fallback);
+
   const row1 = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId('ticket_claim')
-      .setLabel(ticket.status === 'claimed' ? 'تم الاستلام' : 'استلام التذكرة')
+      .setLabel(ticket.status === 'claimed' ? 'تم الاستلام' : label('ticket_claim', 'استلام التذكرة'))
       .setEmoji('🙋')
       .setStyle(ButtonStyle.Success)
       .setDisabled(ticket.status === 'claimed'),
     new ButtonBuilder()
       .setCustomId('ticket_unclaim')
-      .setLabel('إلغاء الاستلام')
+      .setLabel(label('ticket_unclaim', 'إلغاء الاستلام'))
       .setEmoji('↩️')
       .setStyle(ButtonStyle.Secondary)
       .setDisabled(ticket.status !== 'claimed'),
     new ButtonBuilder()
       .setCustomId('ticket_remind')
-      .setLabel('تذكير المشرف')
+      .setLabel(label('ticket_remind', 'تذكير المشرف'))
       .setEmoji('🔔')
       .setStyle(ButtonStyle.Primary),
     new ButtonBuilder()
       .setCustomId('ticket_escalate')
-      .setLabel('استدعاء رتبة أكبر')
+      .setLabel(label('ticket_escalate', 'استدعاء رتبة أكبر'))
       .setEmoji('📢')
       .setStyle(ButtonStyle.Primary)
   );
@@ -55,12 +62,12 @@ function buildTicketControlRow(ticket) {
   const row2 = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId('ticket_transcript')
-      .setLabel('طلب نسخة')
+      .setLabel(label('ticket_transcript', 'طلب نسخة'))
       .setEmoji('📄')
       .setStyle(ButtonStyle.Secondary),
     new ButtonBuilder()
       .setCustomId('ticket_close')
-      .setLabel('إغلاق التذكرة')
+      .setLabel(label('ticket_close', 'إغلاق التذكرة'))
       .setEmoji('🔒')
       .setStyle(ButtonStyle.Danger)
   );
@@ -100,22 +107,24 @@ async function createTicketChannel({ guild, user, section, panel }) {
 
   const ticket = db.createTicket({ guildId: guild.id, channelId: channel.id, ownerId: user.id, topic: section.label });
 
-  // تنسيق الرسالة بفاصل الحرف الكبير I كما هو مطلوب في المواصفات
-  const infoLine = `رتبة الإدارة: <@&${staffRoleId || '0'}> I العضو: ${user} I القسم: ${section.label} I رقم التذكرة: #${ticket.id}`;
+  const vars = {
+    customer: `${user}`,
+    section: section.label,
+    staffrole: staffRoleId ? `<@&${staffRoleId}>` : 'لا يوجد',
+    ticketid: ticket.id
+  };
 
-  const embed = new EmbedBuilder()
-    .setColor(0x1abc9c)
-    .setTitle(`🎫 ${section.emoji || '🎫'} تذكرة جديدة — ${section.label}`)
-    .setDescription(`${section.description ? section.description + '\n\n' : ''}${infoLine}`)
+  const embed = renderTemplateEmbed(guild.id, 'ticketCreated', vars)
     .setThumbnail(user.displayAvatarURL())
     .setFooter({ text: `MW3 Store | معرف التذكرة: ${ticket.id}` });
 
-  if (panel.panelImageUrl) embed.setImage(panel.panelImageUrl);
+  // صورة قسم اللوحة الديناميكية (إن وُجدت) لها الأولوية على صورة القالب العامة
+  if (panel.panelImageUrl && !embed.data.image) embed.setImage(panel.panelImageUrl);
 
   await channel.send({
     content: staffRoleId ? `<@&${staffRoleId}>` : undefined,
     embeds: [embed],
-    components: buildTicketControlRow(ticket)
+    components: buildTicketControlRow(guild.id, ticket)
   });
 
   return { channel, ticket };
@@ -181,7 +190,8 @@ module.exports = {
     // وليس لصاحب التذكرة نفسه أو أي عضو آخر تمت إضافته إليها.
     if (!(await ensureStaff(interaction))) return;
 
-    const settings = db.getGuildSettings(interaction.guild.id);
+    const guildId = interaction.guild.id;
+    const settings = db.getGuildSettings(guildId);
     const action = interaction.customId;
 
     if (action === 'ticket_claim') {
@@ -193,8 +203,9 @@ module.exports = {
       await interaction.channel.permissionOverwrites.edit(interaction.user.id, { SendMessages: true, ViewChannel: true }).catch(() => {});
 
       const updated = db.getTicketByChannel(interaction.channel.id);
-      await interaction.update({ components: buildTicketControlRow(updated) });
-      return interaction.followUp({ content: `🙋 استلم ${interaction.user} هذه التذكرة.` });
+      await interaction.update({ components: buildTicketControlRow(guildId, updated) });
+      const text = renderTemplateText(guildId, 'ticketClaimed', { staff: `${interaction.user}` });
+      return interaction.followUp({ content: text || `🙋 استلم ${interaction.user} هذه التذكرة.` });
     }
 
     if (action === 'ticket_unclaim') {
@@ -205,22 +216,28 @@ module.exports = {
       }
 
       const updated = db.getTicketByChannel(interaction.channel.id);
-      await interaction.update({ components: buildTicketControlRow(updated) });
-      return interaction.followUp({ content: `↩️ تم إلغاء استلام التذكرة من قبل ${interaction.user}.` });
+      await interaction.update({ components: buildTicketControlRow(guildId, updated) });
+      const text = renderTemplateText(guildId, 'ticketUnclaimed', { staff: `${interaction.user}` });
+      return interaction.followUp({ content: text || `↩️ تم إلغاء استلام التذكرة من قبل ${interaction.user}.` });
     }
 
     if (action === 'ticket_remind') {
       if (!ticket.claimedBy) {
         return interaction.reply({ content: 'ℹ️ لم يتم استلام هذه التذكرة بعد من أي مشرف.', ephemeral: true });
       }
-      return interaction.reply({ content: `🔔 تذكير لـ <@${ticket.claimedBy}>: يوجد رد بانتظارك في هذه التذكرة.` });
+      const text = renderTemplateText(guildId, 'ticketRemind', { staff: `<@${ticket.claimedBy}>` });
+      return interaction.reply({ content: text || `🔔 تذكير لـ <@${ticket.claimedBy}>: يوجد رد بانتظارك في هذه التذكرة.` });
     }
 
     if (action === 'ticket_escalate') {
       if (!settings.higherStaffRoleId) {
         return interaction.reply({ content: 'ℹ️ لم يتم ضبط رتبة الإدارة العليا في لوحة التحكم بعد.', ephemeral: true });
       }
-      return interaction.reply({ content: `📢 تم استدعاء <@&${settings.higherStaffRoleId}> للمساعدة في هذه التذكرة بواسطة ${interaction.user}.` });
+      const text = renderTemplateText(guildId, 'ticketEscalate', {
+        staffrole: `<@&${settings.higherStaffRoleId}>`,
+        staff: `${interaction.user}`
+      });
+      return interaction.reply({ content: text || `📢 تم استدعاء <@&${settings.higherStaffRoleId}> للمساعدة في هذه التذكرة بواسطة ${interaction.user}.` });
     }
 
     if (action === 'ticket_transcript') {
@@ -244,13 +261,12 @@ module.exports = {
       if (settings.ticketLogChannelId) {
         const logChannel = interaction.guild.channels.cache.get(settings.ticketLogChannelId);
         if (logChannel) {
-          logChannel.send({
-            embeds: [new EmbedBuilder()
-              .setColor(0xe74c3c)
-              .setTitle('🔒 تم إغلاق تذكرة')
-              .setDescription(`صاحب التذكرة: <@${ticket.ownerId}> I أُغلقت بواسطة: ${interaction.user} I النوع: ${ticket.topic}`)
-              .setTimestamp()]
-          }).catch(() => {});
+          const embed = renderTemplateEmbed(guildId, 'ticketClosed', {
+            owner: `<@${ticket.ownerId}>`,
+            staff: `${interaction.user}`,
+            section: ticket.topic
+          }).setTimestamp();
+          logChannel.send({ embeds: [embed] }).catch(() => {});
         }
       }
 

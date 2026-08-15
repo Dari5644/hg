@@ -16,7 +16,7 @@ const multer = require('multer');
 const fs = require('fs');
 
 const aiAssistant = require('./aiAssistant');
-const { reloadAndRedeploy } = require('../handlers/loadCommands');
+const { reloadAndRedeploy, getDeployStatus } = require('../handlers/loadCommands');
 const { postPanel: postTicketPanel } = require('../handlers/ticketPanels');
 
 const UPLOADS_DIR = path.join(__dirname, '..', 'public', 'uploads');
@@ -83,11 +83,30 @@ module.exports = function createDashboard(client, db) {
       iconURL: g.iconURL()
     }));
 
+    const deployStatus = getDeployStatus();
+    const inviteUrl = client.user
+      ? `https://discord.com/api/oauth2/authorize?client_id=${client.user.id}&permissions=8&scope=bot%20applications.commands`
+      : null;
+
     res.render('dashboard', {
       guilds,
       botTag: client.user ? client.user.tag : '...',
-      botAvatar: client.user ? client.user.displayAvatarURL() : null
+      botAvatar: client.user ? client.user.displayAvatarURL() : null,
+      deployStatus,
+      inviteUrl,
+      commandCount: client.commands ? client.commands.size : 0
     });
+  });
+
+  /* ===================== تشخيص وإعادة نشر أوامر السلاش ===================== */
+  app.post('/api/commands/redeploy', requireAuth, async (req, res) => {
+    try {
+      const result = await reloadAndRedeploy(client);
+      res.redirect('/?redeployed=1');
+    } catch (err) {
+      console.error('❌ فشل إعادة نشر الأوامر يدوياً:', err);
+      res.redirect(`/?redeployError=${encodeURIComponent(err.message)}`);
+    }
   });
 
   /* ===================== صفحة إعدادات سيرفر معيّن ===================== */
@@ -120,6 +139,7 @@ module.exports = function createDashboard(client, db) {
     const ticketPanels = db.getTicketPanels(guild.id);
     const injectedLog = db.getInjectedCommandsLog(guild.id).slice(0, 15);
     const economyTop = db.getEconomyLeaderboard(guild.id).slice(0, 5);
+    const templates = db.getAllMessageTemplates(guild.id);
 
     res.render('guild', {
       guild: { id: guild.id, name: guild.name, iconURL: guild.iconURL() },
@@ -137,6 +157,7 @@ module.exports = function createDashboard(client, db) {
       ticketPanels,
       injectedLog,
       economyTop,
+      templates,
       geminiEnabled: !!process.env.GEMINI_API_KEY
     });
   });
@@ -251,23 +272,25 @@ module.exports = function createDashboard(client, db) {
   });
 
   /* ===================== الحزم والألوان (Bundles & Colors) ===================== */
-  app.post('/guild/:id/bundle', requireAuth, (req, res) => {
-    const { name, price } = req.body;
-    if (name) db.addBundle(req.params.id, name, price);
-    res.redirect(`/guild/${req.params.id}`);
+  app.post('/guild/:id/bundle', requireAuth, upload.single('image'), (req, res) => {
+    const { name, description, price } = req.body;
+    const imageUrl = req.file ? `/uploads/${req.file.filename}` : null;
+    if (name) db.addBundle(req.params.id, { name, description, price, imageUrl });
+    res.redirect(`/guild/${req.params.id}#store`);
   });
   app.post('/guild/:id/bundle/:bid/delete', requireAuth, (req, res) => {
     db.removeBundle(req.params.id, req.params.bid);
-    res.redirect(`/guild/${req.params.id}`);
+    res.redirect(`/guild/${req.params.id}#store`);
   });
-  app.post('/guild/:id/color', requireAuth, (req, res) => {
-    const { name, hex } = req.body;
-    if (name) db.addColor(req.params.id, name, hex);
-    res.redirect(`/guild/${req.params.id}`);
+  app.post('/guild/:id/color', requireAuth, upload.single('image'), (req, res) => {
+    const { name, price, hex } = req.body;
+    const imageUrl = req.file ? `/uploads/${req.file.filename}` : null;
+    if (name) db.addColor(req.params.id, { name, price, hex, imageUrl });
+    res.redirect(`/guild/${req.params.id}#store`);
   });
   app.post('/guild/:id/color/:cid/delete', requireAuth, (req, res) => {
     db.removeColor(req.params.id, req.params.cid);
-    res.redirect(`/guild/${req.params.id}`);
+    res.redirect(`/guild/${req.params.id}#store`);
   });
 
   /* ===================== لوحات التذاكر الديناميكية ===================== */
@@ -304,6 +327,30 @@ module.exports = function createDashboard(client, db) {
       console.error('❌ فشل نشر لوحة التذاكر:', err.message);
       res.redirect(`/guild/${req.params.id}?panelError=${encodeURIComponent(err.message)}#tickets`);
     }
+  });
+
+  /* ===================== قوالب الرسائل (Message Templates) ===================== */
+  app.post('/guild/:id/template/:key', requireAuth, upload.single('image'), (req, res) => {
+    const { title, description, color } = req.body;
+    const partial = { title: title || null, description, color };
+
+    if (req.file) {
+      partial.imageUrl = `/uploads/${req.file.filename}`;
+    } else if (req.body.removeImage === 'on') {
+      partial.imageUrl = null;
+    }
+
+    // أزرار قالب فتح التذكرة (ticketCreated) القابلة للتخصيص
+    const buttonFields = ['ticket_claim', 'ticket_unclaim', 'ticket_remind', 'ticket_escalate', 'ticket_transcript', 'ticket_close'];
+    if (buttonFields.some(f => req.body[f])) {
+      const current = db.getMessageTemplate(req.params.id, req.params.key);
+      const buttons = { ...(current.buttons || {}) };
+      buttonFields.forEach(f => { if (req.body[f]) buttons[f] = req.body[f]; });
+      partial.buttons = buttons;
+    }
+
+    db.updateMessageTemplate(req.params.id, req.params.key, partial);
+    res.redirect(`/guild/${req.params.id}?templateSaved=1#templates`);
   });
 
   /* ===================== حاقن الأكواد اليدوي (Manual Code Injector) ===================== */

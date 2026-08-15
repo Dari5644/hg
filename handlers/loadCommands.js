@@ -10,6 +10,18 @@ const fs = require('fs');
 const path = require('path');
 const { REST, Routes, Collection } = require('discord.js');
 
+// حالة آخر عملية نشر لأوامر السلاش - تُعرض في تبويب التشخيص بلوحة التحكم
+// حتى يسهل معرفة سبب عدم ظهور الأوامر دون الحاجة لقراءة اللوقز (logs) يدوياً
+const deployStatus = {
+  lastAttemptAt: null,
+  ok: null,
+  error: null,
+  count: 0,
+  mode: null, // 'guild' | 'global'
+  clientId: null,
+  guildId: null
+};
+
 function loadCommandModules() {
   const commandsPath = path.join(__dirname, '..', 'commands');
   const files = fs.readdirSync(commandsPath).filter(f => f.endsWith('.js'));
@@ -33,19 +45,38 @@ function loadCommandModules() {
 
 async function deploySlashCommands({ token, clientId, guildId, body }) {
   const rest = new REST({ version: '10' }).setToken(token);
+
+  deployStatus.lastAttemptAt = new Date().toISOString();
+  deployStatus.clientId = clientId;
+  deployStatus.guildId = guildId || null;
+  deployStatus.mode = guildId ? 'guild' : 'global';
+  deployStatus.count = body.length;
+
   try {
     if (guildId) {
-      // تسجيل على مستوى السيرفر (فوري) - مثالي للتطوير
+      // تسجيل على مستوى السيرفر (فوري خلال ثوانٍ) - مثالي للتطوير والاستخدام العادي
       await rest.put(Routes.applicationGuildCommands(clientId, guildId), { body });
       console.log(`✅ تم تسجيل ${body.length} أمر سلاش على السيرفر ${guildId}`);
     } else {
-      // تسجيل عالمي (قد يستغرق حتى ساعة للظهور)
+      // تسجيل عالمي (قد يستغرق حتى ساعة كاملة للظهور على كل السيرفرات)
       await rest.put(Routes.applicationCommands(clientId), { body });
-      console.log(`✅ تم تسجيل ${body.length} أمر سلاش بشكل عالمي`);
+      console.log(`✅ تم تسجيل ${body.length} أمر سلاش بشكل عالمي (قد يستغرق دقائق حتى ساعة للظهور)`);
     }
+    deployStatus.ok = true;
+    deployStatus.error = null;
   } catch (err) {
+    // أسباب شائعة جداً لفشل هذا الاستدعاء: CLIENT_ID خاطئ، أو التوكن غير صالح، أو
+    // أن البوت أُضيف للسيرفر برابط دعوة لا يتضمن صلاحية "applications.commands".
+    deployStatus.ok = false;
+    deployStatus.error = err.message || String(err);
     console.error('❌ فشل تسجيل أوامر السلاش:', err);
   }
+
+  return { ...deployStatus };
+}
+
+function getDeployStatus() {
+  return { ...deployStatus };
 }
 
 /**
@@ -76,4 +107,4 @@ async function reloadAndRedeploy(client) {
   return { count: slashBodies.length, names: slashBodies.map(b => b.name) };
 }
 
-module.exports = { loadCommandModules, deploySlashCommands, reloadAndRedeploy };
+module.exports = { loadCommandModules, deploySlashCommands, reloadAndRedeploy, getDeployStatus };

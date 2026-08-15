@@ -12,6 +12,7 @@ const path = require('path');
 const fs = require('fs');
 const low = require('lowdb');
 const FileSync = require('lowdb/adapters/FileSync');
+const { DEFAULT_TEMPLATES } = require('./templates');
 
 const DATA_DIR = path.join(__dirname, 'data');
 if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -62,7 +63,10 @@ db.defaults({
   dailyClaims: [],
 
   // سجل تدقيق لأكواد الأوامر المُضافة يدوياً أو عبر الذكاء الاصطناعي
-  injectedCommandsLog: []
+  injectedCommandsLog: [],
+
+  // قوالب الرسائل القابلة للتخصيص من اللوحة (نص/لون/صورة لكل رسالة يرسلها البوت)
+  messageTemplates: {}
 }).write();
 
 /* ============================================================
@@ -282,8 +286,15 @@ function updateApplication(id, status) {
  * الحزم والألوان (Bundles & Colors) - إدارة كاملة من اللوحة
  * ============================================================ */
 
-function addBundle(guildId, name, price) {
-  const bundle = { id: Date.now().toString(36), guildId, name, price: Number(price) || 0 };
+function addBundle(guildId, { name, description, price, imageUrl }) {
+  const bundle = {
+    id: Date.now().toString(36),
+    guildId,
+    name,
+    description: description || null,
+    price: Number(price) || 0,
+    imageUrl: imageUrl || null
+  };
   db.get('bundles').push(bundle).write();
   return bundle;
 }
@@ -297,13 +308,23 @@ function removeBundle(guildId, id) {
   db.get('bundles').remove({ guildId, id }).write();
 }
 
-function addColor(guildId, name, hex) {
-  const color = { id: Date.now().toString(36), guildId, name, hex: hex || null };
+function addColor(guildId, { name, price, imageUrl, hex }) {
+  const color = {
+    id: Date.now().toString(36),
+    guildId,
+    name,
+    price: Number(price) || 0,
+    imageUrl: imageUrl || null,
+    hex: hex || null
+  };
   db.get('colors').push(color).write();
   return color;
 }
 function getColors(guildId) {
   return db.get('colors').filter({ guildId }).value();
+}
+function updateColor(id, partial) {
+  db.get('colors').find({ id }).assign(partial).write();
 }
 function removeColor(guildId, id) {
   db.get('colors').remove({ guildId, id }).write();
@@ -415,6 +436,35 @@ function getInjectedCommandsLog(guildId) {
   return db.get('injectedCommandsLog').filter({ guildId }).sortBy('createdAt').reverse().value();
 }
 
+/* ============================================================
+ * قوالب الرسائل القابلة للتخصيص (Message Templates)
+ * ============================================================ */
+
+function getMessageTemplate(guildId, key) {
+  const stored = db.get('messageTemplates').get(guildId).get(key).value();
+  const fallback = DEFAULT_TEMPLATES[key];
+  if (!fallback) return stored || null;
+  return { ...fallback, ...(stored || {}) };
+}
+
+function getAllMessageTemplates(guildId) {
+  const stored = db.get('messageTemplates').get(guildId).value() || {};
+  const result = {};
+  for (const key of Object.keys(DEFAULT_TEMPLATES)) {
+    result[key] = { ...DEFAULT_TEMPLATES[key], ...(stored[key] || {}) };
+  }
+  return result;
+}
+
+function updateMessageTemplate(guildId, key, partial) {
+  if (!db.get('messageTemplates').has(guildId).value()) {
+    db.get('messageTemplates').set(guildId, {}).write();
+  }
+  const current = db.get('messageTemplates').get(guildId).get(key).value() || {};
+  db.get('messageTemplates').get(guildId).set(key, { ...current, ...partial }).write();
+  return getMessageTemplate(guildId, key);
+}
+
 module.exports = {
   raw: db,
   getGuildSettings,
@@ -444,6 +494,7 @@ module.exports = {
   removeBundle,
   addColor,
   getColors,
+  updateColor,
   removeColor,
   createTicketPanel,
   getTicketPanels,
@@ -459,5 +510,8 @@ module.exports = {
   canClaimDaily,
   setDailyClaimed,
   logInjectedCommand,
-  getInjectedCommandsLog
+  getInjectedCommandsLog,
+  getMessageTemplate,
+  getAllMessageTemplates,
+  updateMessageTemplate
 };

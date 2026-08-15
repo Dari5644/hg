@@ -19,6 +19,45 @@
   </header>
 
   <main class="container">
+    <div class="card">
+      <h3>🩺 تشخيص أوامر السلاش (/)</h3>
+      <p class="hint">إذا كانت أوامر السلاش لا تظهر في ديسكورد، تحقق من النقاط التالية:</p>
+      <ol class="diag-list">
+        <li>
+          <strong>هل دعوت البوت برابط يتضمن صلاحية "applications.commands"؟</strong>
+          هذا هو السبب الأكثر شيوعاً. استخدم هذا الرابط لإعادة دعوة البوت بالصلاحيات الصحيحة:
+          <% if (inviteUrl) { %>
+            <br /><a href="<%= inviteUrl %>" target="_blank" class="hint" style="word-break:break-all;"><%= inviteUrl %></a>
+          <% } else { %>
+            <span class="hint">(سيظهر الرابط بعد اتصال البوت بنجاح)</span>
+          <% } %>
+        </li>
+        <li>هل GUILD_ID في متغيرات البيئة يطابق نفس السيرفر الذي تتحقق منه؟ الأوامر المسجّلة على مستوى سيرفر واحد لا تظهر في باقي السيرفرات.</li>
+        <li>إن كان GUILD_ID فارغاً، يتم التسجيل عالمياً وقد يستغرق ظهوره حتى ساعة كاملة على جميع السيرفرات.</li>
+        <li>جرّب إغلاق تطبيق ديسكورد وإعادة فتحه (أو Ctrl+R في نسخة الويب) لتفريغ الكاش المحلي للأوامر.</li>
+      </ol>
+
+      <table class="table">
+        <tbody>
+          <tr><th>عدد الأوامر المحمّلة حالياً</th><td><%= commandCount %></td></tr>
+          <tr><th>آخر محاولة نشر</th><td><%= deployStatus.lastAttemptAt ? new Date(deployStatus.lastAttemptAt).toLocaleString('ar-EG') : 'لم تتم بعد' %></td></tr>
+          <tr><th>نتيجة آخر نشر</th><td><%= deployStatus.ok === null ? '—' : (deployStatus.ok ? '✅ نجح' : '❌ فشل') %></td></tr>
+          <% if (deployStatus.error) { %>
+            <tr><th>رسالة الخطأ</th><td class="hint"><%= deployStatus.error %></td></tr>
+          <% } %>
+          <tr><th>نوع التسجيل</th><td><%= deployStatus.mode === 'guild' ? `سيرفر محدد (${deployStatus.guildId})` : 'عالمي (Global)' %></td></tr>
+          <tr><th>CLIENT_ID المستخدم</th><td><%= deployStatus.clientId || '—' %></td></tr>
+        </tbody>
+      </table>
+
+      <form method="POST" action="/api/commands/redeploy">
+        <button class="btn btn-primary">🔄 إعادة نشر أوامر السلاش الآن</button>
+      </form>
+
+      <p class="hint">ملاحظة: حتى لو لم تظهر أوامر السلاش، يمكنك استخدام الأوامر النصية البديلة
+      مثل <code>!done</code> و <code>!close</code> للإدارة، و <code>!help</code> لعرض كل الأوامر المتاحة.</p>
+    </div>
+
     <h2 class="section-title">السيرفرات المتصلة</h2>
     <div class="grid">
       <% guilds.forEach(g => { %>

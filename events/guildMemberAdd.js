@@ -9,6 +9,7 @@
 const { EmbedBuilder } = require('discord.js');
 const db = require('../database/db');
 const { generateWelcomeCard } = require('../handlers/welcomeCard');
+const { renderTemplateEmbed } = require('../handlers/renderTemplate');
 
 module.exports = {
   name: 'guildMemberAdd',
@@ -23,10 +24,10 @@ module.exports = {
           await channel.send({ content: `${member} 🎉`, files: [attachment] });
         } catch (err) {
           console.error('⚠️ فشل توليد بطاقة الترحيب، سيتم إرسال رسالة نصية بديلة:', err.message);
-          const embed = new EmbedBuilder()
-            .setColor(0x2ecc71)
-            .setTitle('👋 عضو جديد انضم إلينا!')
-            .setDescription(`أهلاً بك ${member} في **${member.guild.name}**\nنتمنى لك إقامة طيبة معنا 🌟`)
+          const embed = renderTemplateEmbed(member.guild.id, 'welcomeCaption', {
+            customer: `${member}`,
+            guildname: member.guild.name
+          })
             .setThumbnail(member.user.displayAvatarURL())
             .setFooter({ text: `عضو رقم ${member.guild.memberCount}` })
             .setTimestamp();
